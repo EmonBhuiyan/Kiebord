@@ -72,6 +72,8 @@ import com.codepotro.borno.feature.ime.ui.suggestion.SuggestionCandidate
 import com.codepotro.borno.feature.ime.ui.textedit.TextAction
 import com.codepotro.borno.feature.ime.ui.toolbar.ToolbarAction
 import com.codepotro.borno.feature.ime.voice.VoiceInputManager
+import com.codepotro.borno.feature.ime.voice.VoiceSessionTracker
+import com.codepotro.borno.feature.ime.voice.VoiceTextEdit
 import com.codepotro.borno.theme.GradientType
 import com.codepotro.borno.theme.KeyboardColorScheme
 import com.codepotro.borno.theme.KiebordTheme
@@ -90,6 +92,8 @@ class KiebordService : InputMethodService() {
     private var preferencesState by mutableStateOf(KiebordPreferences())
     private var currentEditorInfoState by mutableStateOf<EditorInfo?>(null)
     private lateinit var voiceInputManager: VoiceInputManager
+    private val voiceSessionTracker = VoiceSessionTracker()
+    private var isApplyingVoiceEdit: Boolean = false
 
     private val lifecycleOwner = KeyboardViewLifecycleOwner()
     private var transliterationManager: TransliterationManager =
@@ -362,15 +366,16 @@ class KiebordService : InputMethodService() {
         personalDictionaryRepo = PersonalDictionaryRepository.getInstance(this)
         voiceInputManager = VoiceInputManager(this).apply {
             onPartialResult = { text ->
-                currentInputConnection?.setComposingText(text, 1)
+                val edit = voiceSessionTracker.onPartialResult(text, ::readTextBeforeCursorForVoice)
+                applyVoiceEdit(edit)
             }
             onFinalResult = { text ->
-                currentInputConnection?.let { ic ->
-                    ic.commitText("$text ", 1)
-                }
+                val edit = voiceSessionTracker.onFinalResult(text, ::readTextBeforeCursorForVoice)
+                applyVoiceEdit(edit)
                 updateSuggestions()
             }
             onSpeechDismissed = {
+                voiceSessionTracker.reset()
                 currentInputConnection?.finishComposingText()
             }
         }
@@ -635,7 +640,10 @@ class KiebordService : InputMethodService() {
                     vibrationEnabled = preferencesState.vibrateOnKeypress,
                     voiceInputState = voiceInputState,
                     onStartVoiceTyping = {
-                        currentInputConnection?.finishComposingText()
+                        finishComposing()
+                        lastGestureCommittedWord = ""
+                        isGestureAlternativeActive = false
+                        voiceSessionTracker.reset()
                         voiceInputManager.start(activeLayout.language)
                     },
                     onDismissVoiceTyping = { voiceInputManager.stop() },
@@ -831,7 +839,48 @@ class KiebordService : InputMethodService() {
         }
     }
 
+    private fun readTextBeforeCursorForVoice(length: Int): String? {
+        if (length <= 0) return ""
+        val ic = currentInputConnection ?: return null
+        return try {
+            ic.getTextBeforeCursor(length, 0)?.toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun applyVoiceEdit(edit: VoiceTextEdit) {
+        if (edit.isNoOp) return
+        val ic = currentInputConnection ?: return
+        isApplyingVoiceEdit = true
+        try {
+            ic.beginBatchEdit()
+            try {
+                ic.finishComposingText()
+                if (edit.deleteBeforeCursor > 0) {
+                    ic.deleteSurroundingText(edit.deleteBeforeCursor, 0)
+                }
+                if (edit.textToInsert.isNotEmpty()) {
+                    ic.commitText(edit.textToInsert, 1)
+                }
+            } finally {
+                ic.endBatchEdit()
+            }
+        } finally {
+            isApplyingVoiceEdit = false
+        }
+    }
+
+    private fun stopVoiceTypingSession() {
+        if (::voiceInputManager.isInitialized && voiceInputManager.isListening) {
+            voiceInputManager.stop()
+        } else {
+            voiceSessionTracker.reset()
+        }
+    }
+
     override fun onWindowHidden() {
+        stopVoiceTypingSession()
         finishComposing()
         lastDeletedBatchState = null
         super.onWindowHidden()
@@ -840,6 +889,7 @@ class KiebordService : InputMethodService() {
     }
 
     override fun onFinishInput() {
+        stopVoiceTypingSession()
         finishComposing()
         super.onFinishInput()
     }
@@ -851,6 +901,9 @@ class KiebordService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        if (!::voiceInputManager.isInitialized || !voiceInputManager.isListening) {
+            voiceSessionTracker.reset()
+        }
         if (KiebordPreferences.isAdaptiveTheme(preferencesState.theme)) {
             val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
             colorScheme = com.codepotro.borno.theme.ThemeRepository.getInstance(this).getColorScheme(preferencesState.theme, this, isDark = isDark)
@@ -945,6 +998,9 @@ class KiebordService : InputMethodService() {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         lastKnownSelStart = newSelStart
         lastKnownSelEnd = newSelEnd
+        if ((::voiceInputManager.isInitialized && voiceInputManager.isListening) || isApplyingVoiceEdit) {
+            return
+        }
         if (PredefinedLayouts.isBornoEasy(activeLayout.id) && composingBuffer.isEmpty()) {
             val before = currentInputConnection?.getTextBeforeCursor(10, 0)?.toString() ?: ""
             updateBornoEasyStateFromText(before)
@@ -1147,6 +1203,7 @@ class KiebordService : InputMethodService() {
         if (::voiceInputManager.isInitialized) {
             voiceInputManager.stop()
         }
+        voiceSessionTracker.reset()
         lastGestureCommittedWord = ""
         isGestureAlternativeActive = false
         lastSpaceTapTime = 0L
@@ -1366,6 +1423,7 @@ class KiebordService : InputMethodService() {
         selStart: Int? = null,
         selEnd: Int? = null
     ): Boolean {
+        if ((::voiceInputManager.isInitialized && voiceInputManager.isListening) || isApplyingVoiceEdit) return false
         if (isDeleteLongPressActive || isSwipeDeleting || isSpacebarTrackpadActive || SystemClock.uptimeMillis() < suppressRecomposeUntilMs) return false
         if (ic == null || !isComposingAllowedForCurrentEditor()) return false
         if (selStart != null && selEnd != null && selStart != selEnd) return false
