@@ -39,5 +39,18 @@
     "sizeBytes": 2476,
     "hasDictionary": false,
     "credit": "Original Unijoy Bangla Unicode layout by Ekushey (https://ekushey.org)"
+  },
+  {
+    "id": "inscript",
+    "name": "Bangla InScript (AOSP)",
+    "language": "bn",
+    "version": 1,
+    "author": "Android Open Source Project (AOSP)",
+    "description": "AOSP Bengali InScript fixed keyboard layout (bn-IN)",
+    "downloadUrl": "https://raw.githubusercontent.com/JayedAhsan/Kiebord/main/language-packs/releases/inscript.bornolang",
+    "sha256": "3186a5ff262484c09370357fbb06e724df517e7eafe52326cc1a1ba9a9489c30",
+    "sizeBytes": 2482,
+    "hasDictionary": false,
+    "credit": "Based on the Bengali InScript layout from AOSP LatinIME (https://android.googlesource.com/platform/packages/inputmethods/LatinIME)"
   }
 ]
