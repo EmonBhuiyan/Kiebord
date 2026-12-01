@@ -22,19 +22,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.codepotro.borno.data.prefs.KiebordPreferences
+import com.codepotro.borno.feature.ime.hardware.HardwareKeyboardDetector
 
 @Composable
 fun PreferencesScreen(
@@ -55,6 +59,14 @@ fun PreferencesScreen(
     onUpdateOneHandedMode: (String) -> Unit,
     onUpdateLongPressDelete: (Boolean) -> Unit = {},
     onUpdateSelectiveDeleteMode: (String) -> Unit = {},
+    onUpdateHardwareKeyboardEnabled: (Boolean) -> Unit = {},
+    onUpdateHardwareShowToolbar: (Boolean) -> Unit = {},
+    onUpdateHardwareShowOnScreenKeyboard: (Boolean) -> Unit = {},
+    onUpdateHardwareLayoutSwitchShortcut: (String) -> Unit = {},
+    onUpdateHardwareBanglaDigits: (Boolean) -> Unit = {},
+    onUpdateHardwareEnglishCompose: (Boolean) -> Unit = {},
+    onUpdateHardwareCandidateSelection: (Boolean) -> Unit = {},
+    onUpdateHardwareDoubleSpacePeriod: (Boolean) -> Unit = {},
     onBack: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
@@ -283,6 +295,159 @@ fun PreferencesScreen(
                 position = GroupPosition.BOTTOM,
                 onCheckedChange = onUpdateLongPressPrimaryShortcuts
             )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsCategoryHeader(title = "Physical / USB Keyboard")
+
+        val context = LocalContext.current
+        val connectedKeyboardName = remember(context) {
+            HardwareKeyboardDetector.getConnectedKeyboardName(context)
+        }
+        val hwColors = LocalSettingsColors.current
+
+        SettingsGroup(modifier = Modifier.padding(horizontal = 16.dp)) {
+            SettingsItemCard(position = GroupPosition.TOP) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Keyboard,
+                        contentDescription = null,
+                        tint = if (connectedKeyboardName != null) hwColors.accent else hwColors.textSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (connectedKeyboardName != null) "Keyboard Connected" else "No Physical Keyboard Detected",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = hwColors.textPrimary
+                        )
+                        Text(
+                            text = connectedKeyboardName ?: "Connect a USB OTG or Bluetooth keyboard to type with active layouts",
+                            fontSize = 12.sp,
+                            color = hwColors.textSecondary
+                        )
+                    }
+                }
+            }
+
+            SettingsToggleItem(
+                title = "Enable Physical Keyboard Support",
+                subtitle = "Route USB & Bluetooth keyboards through Phonetic, National, Unijoy, Probhat & m17n engines",
+                checked = preferences.hardwareKeyboardEnabled,
+                position = if (preferences.hardwareKeyboardEnabled) GroupPosition.MIDDLE else GroupPosition.BOTTOM,
+                onCheckedChange = onUpdateHardwareKeyboardEnabled
+            )
+
+            AnimatedVisibility(
+                visible = preferences.hardwareKeyboardEnabled,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column {
+                    SettingsToggleItem(
+                        title = "Show Compact Suggestion Bar",
+                        subtitle = "Show active layout badge and live candidates when soft keyboard is hidden",
+                        checked = preferences.hardwareShowToolbar,
+                        position = GroupPosition.MIDDLE,
+                        onCheckedChange = onUpdateHardwareShowToolbar
+                    )
+
+                    SettingsToggleItem(
+                        title = "Show On-Screen Keyboard",
+                        subtitle = "Keep full touch keyboard visible while a physical keyboard is connected",
+                        checked = preferences.hardwareShowOnScreenKeyboard,
+                        position = GroupPosition.MIDDLE,
+                        onCheckedChange = onUpdateHardwareShowOnScreenKeyboard
+                    )
+
+                    SettingsItemCard(position = GroupPosition.MIDDLE) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Layout Switch Shortcut",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = hwColors.textPrimary
+                            )
+                            val shortcuts = listOf(
+                                KiebordPreferences.HW_SHORTCUT_CTRL_SPACE to "Ctrl+Space",
+                                KiebordPreferences.HW_SHORTCUT_SHIFT_SPACE to "Shift+Space",
+                                KiebordPreferences.HW_SHORTCUT_ALT_SHIFT to "Alt+Shift",
+                                KiebordPreferences.HW_SHORTCUT_META_SPACE to "Meta+Space"
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                shortcuts.forEach { (id, label) ->
+                                    val selected = preferences.hardwareLayoutSwitchShortcut == id
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (selected) hwColors.accent.copy(alpha = 0.16f) else hwColors.inputBackground)
+                                            .border(1.dp, if (selected) hwColors.accent else hwColors.inputBorder, RoundedCornerShape(8.dp))
+                                            .clickable { onUpdateHardwareLayoutSwitchShortcut(id) }
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) hwColors.accent else hwColors.textPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsToggleItem(
+                        title = "Bangla Digits on Number Row",
+                        subtitle = "Type ০–৯ on Bangla layouts (disable for English 0–9)",
+                        checked = preferences.hardwareBanglaDigits,
+                        position = GroupPosition.MIDDLE,
+                        onCheckedChange = onUpdateHardwareBanglaDigits
+                    )
+
+                    SettingsToggleItem(
+                        title = "English Suggestions & Shortcuts",
+                        subtitle = "Compose English words for suggestions and personal dictionary shortcuts",
+                        checked = preferences.hardwareEnglishCompose,
+                        position = GroupPosition.MIDDLE,
+                        onCheckedChange = onUpdateHardwareEnglishCompose
+                    )
+
+                    SettingsToggleItem(
+                        title = "Keyboard Candidate Selection",
+                        subtitle = "Use Tab / Arrows + Enter or Alt+1–9 to pick suggestions",
+                        checked = preferences.hardwareCandidateSelection,
+                        position = GroupPosition.MIDDLE,
+                        onCheckedChange = onUpdateHardwareCandidateSelection
+                    )
+
+                    SettingsToggleItem(
+                        title = "Double-Space Period",
+                        subtitle = "Insert a period or dari on double-tap Space with physical keyboard",
+                        checked = preferences.hardwareDoubleSpacePeriod,
+                        position = GroupPosition.BOTTOM,
+                        onCheckedChange = onUpdateHardwareDoubleSpacePeriod
+                    )
+                }
+            }
         }
     }
 }

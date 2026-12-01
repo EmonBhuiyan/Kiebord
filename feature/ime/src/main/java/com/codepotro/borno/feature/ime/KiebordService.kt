@@ -14,7 +14,9 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import android.provider.Settings
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
@@ -50,6 +52,10 @@ import com.codepotro.borno.data.layout.PredefinedLayouts
 import com.codepotro.borno.feature.ime.clipboard.SandboxedClipboardManager
 import com.codepotro.borno.feature.ime.gesture.CrossLanguageGestureDecoder
 import com.codepotro.borno.feature.ime.gesture.KeyCentroid
+import com.codepotro.borno.feature.ime.hardware.HardwareImeHost
+import com.codepotro.borno.feature.ime.hardware.HardwareKeyEventProcessor
+import com.codepotro.borno.feature.ime.hardware.HardwareKeyboardDetector
+import com.codepotro.borno.feature.ime.ui.hardware.HardwareKeyboardBar
 import com.codepotro.borno.feature.ime.lifecycle.KeyboardViewLifecycleOwner
 import com.codepotro.borno.feature.ime.translit.BengaliBstiEngine
 import com.codepotro.borno.feature.ime.translit.BornoTransliterationManager
@@ -298,6 +304,88 @@ class KiebordService : InputMethodService() {
     private var isBornoEasyKarMode by mutableStateOf(false)
     private var bornoEasyTypedCluster by mutableStateOf("")
 
+    private lateinit var hardwareKeyboardDetector: HardwareKeyboardDetector
+    private var isHardwareKeyboardConnected by mutableStateOf(false)
+    private var hardwareForceExpandSoftKeyboard by mutableStateOf(false)
+    private var sessionInitializedInOnStartInput: Boolean = false
+    private var hardwareKeyProcessorInstance: HardwareKeyEventProcessor? = null
+
+    private fun getOrCreateHardwareKeyProcessor(): HardwareKeyEventProcessor {
+        return hardwareKeyProcessorInstance ?: HardwareKeyEventProcessor(createHardwareImeHost()).also {
+            hardwareKeyProcessorInstance = it
+        }
+    }
+
+    private fun isSystemShowSoftWithHardKeyboard(): Boolean {
+        return try {
+            Settings.Secure.getInt(contentResolver, "show_ime_with_hard_keyboard", 0) != 0
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isCompactHardwareBarMode(): Boolean {
+        return isHardwareKeyboardConnected &&
+            !hardwareForceExpandSoftKeyboard &&
+            !isSystemShowSoftWithHardKeyboard()
+    }
+
+    private fun createHardwareImeHost(): HardwareImeHost = object : HardwareImeHost {
+        override val activeLayout: KeyboardLayoutDef
+            get() = this@KiebordService.activeLayout
+        override val isComposing: Boolean
+            get() = getTransliterationManager().isComposing || composingBuffer.isNotEmpty()
+        override val isTransliterationLayout: Boolean
+            get() = this@KiebordService.isTransliterationLayout()
+        override val isM17nLayout: Boolean
+            get() = this@KiebordService.isM17nLayout()
+
+        override fun isPasswordOrNullInput(): Boolean {
+            val info = currentEditorInfoState ?: currentInputEditorInfo
+            return info == null || info.inputType == InputType.TYPE_NULL || InputModeResolver.isPasswordField(info)
+        }
+
+        override fun isDirectCommitEditor(): Boolean {
+            val info = currentEditorInfoState ?: currentInputEditorInfo
+            return InputModeResolver.isDirectCommit(info) || isUrlOrCodeField()
+        }
+
+        override fun isPrecededByDigit(): Boolean {
+            val prev = currentInputConnection?.getTextBeforeCursor(1, 0)?.lastOrNull()
+            return prev != null && isDigitChar(prev)
+        }
+
+        override fun handleHardwareCharacter(text: String) {
+            handleKeyTap(
+                KeyDef(
+                    label = text,
+                    shiftedLabel = text,
+                    commitText = text,
+                    shiftedCommitText = text,
+                    type = KeyType.CHARACTER
+                )
+            )
+        }
+
+        override fun handleHardwareSpace() {
+            lastSpaceTapTime = 0L
+            handleKeyTap(KeyDef(" ", type = KeyType.SPACE))
+        }
+
+        override fun handleHardwareBackspace(): Boolean {
+            handleKeyTap(KeyDef(type = KeyType.DELETE))
+            return true
+        }
+
+        override fun finishComposing() {
+            this@KiebordService.finishComposing()
+        }
+
+        override fun switchLayoutNext() {
+            switchLayoutRelative(forward = true)
+        }
+    }
+
     data class TrailingClusterInfo(
         val cluster: String,
         val endsWithConsonant: Boolean,
@@ -381,6 +469,19 @@ class KiebordService : InputMethodService() {
         }
         lifecycleOwner.onCreate()
         EmojiFontManager.initEmojiCompat(this)
+        hardwareKeyboardDetector = HardwareKeyboardDetector(this) { connected ->
+            isHardwareKeyboardConnected = connected
+            if (!connected) {
+                hardwareForceExpandSoftKeyboard = false
+                hardwareKeyProcessorInstance?.reset()
+            }
+            try {
+                updateInputViewShown()
+                window?.window?.decorView?.requestLayout()
+            } catch (_: Exception) {}
+        }
+        isHardwareKeyboardConnected = hardwareKeyboardDetector.isConnected
+        hardwareKeyboardDetector.start()
 
         val cachedLayoutId = try {
             getSharedPreferences("kiebord_runtime", Context.MODE_PRIVATE)
@@ -451,6 +552,10 @@ class KiebordService : InputMethodService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (::hardwareKeyboardDetector.isInitialized) {
+            hardwareKeyboardDetector.onConfigurationChanged(newConfig)
+            isHardwareKeyboardConnected = hardwareKeyboardDetector.isConnected
+        }
         if (KiebordPreferences.isAdaptiveTheme(preferencesState.theme)) {
             val isDark = (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
             colorScheme = com.codepotro.borno.theme.ThemeRepository.getInstance(this).getColorScheme(preferencesState.theme, this, isDark = isDark)
@@ -459,6 +564,10 @@ class KiebordService : InputMethodService() {
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onEvaluateInputViewShown(): Boolean {
+        return super.onEvaluateInputViewShown() || isHardwareKeyboardConnected
+    }
 
     private var floatingTouchableRegionInWindow by mutableStateOf<android.graphics.Region?>(null)
 
@@ -483,7 +592,7 @@ class KiebordService : InputMethodService() {
             targetWindow.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
             targetWindow.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
 
-            if (preferencesState.isFloatingMode) {
+            if (preferencesState.isFloatingMode && !isCompactHardwareBarMode()) {
                 targetWindow.navigationBarColor = android.graphics.Color.TRANSPARENT
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     targetWindow.navigationBarDividerColor = android.graphics.Color.TRANSPARENT
@@ -512,7 +621,8 @@ class KiebordService : InputMethodService() {
         try {
             val win = window?.window ?: return
             val layoutParams = win.attributes
-            if (isFloating) {
+            val effectiveFloating = isFloating && !isCompactHardwareBarMode()
+            if (effectiveFloating) {
                 win.setLayout(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -541,6 +651,13 @@ class KiebordService : InputMethodService() {
         val decorView = window?.window?.decorView ?: return
         val decorHeight = decorView.height
         if (decorHeight <= 0) return
+
+        if (isCompactHardwareBarMode()) {
+            outInsets.contentTopInsets = 0
+            outInsets.visibleTopInsets = 0
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_CONTENT
+            return
+        }
 
         if (preferencesState.isFloatingMode) {
             outInsets.contentTopInsets = decorHeight
@@ -580,7 +697,8 @@ class KiebordService : InputMethodService() {
         }
 
         composeView.setContent {
-            androidx.compose.runtime.LaunchedEffect(preferencesState.isFloatingMode) {
+            val compactHardwareMode = isCompactHardwareBarMode()
+            androidx.compose.runtime.LaunchedEffect(preferencesState.isFloatingMode, compactHardwareMode) {
                 updateWindowLayoutForFloating(preferencesState.isFloatingMode)
                 syncNavigationBarAppearance()
                 window?.window?.decorView?.requestLayout()
@@ -617,6 +735,20 @@ class KiebordService : InputMethodService() {
             }
 
             KiebordTheme(colorScheme = colorScheme) {
+                if (compactHardwareMode) {
+                    HardwareKeyboardBar(
+                        activeLayout = activeLayout,
+                        suggestions = activeSuggestions,
+                        navBarBottomInset = navBarBottomDp,
+                        onCandidateSelect = ::handleCandidateSelect,
+                        onCycleLayout = { switchLayoutRelative(forward = true) },
+                        onOpenLayoutSettings = ::openLanguagesSettings,
+                        onExpandSoftKeyboard = {
+                            hardwareForceExpandSoftKeyboard = true
+                            window?.window?.decorView?.requestLayout()
+                        }
+                    )
+                } else {
                 KeyboardRootView(
                     layout = activeLayout,
                     primaryAlphaLayout = primaryAlphaLayout,
@@ -817,6 +949,7 @@ class KiebordService : InputMethodService() {
                     },
                     onThemeToggle = ::openThemeSettings
                 )
+                }
             }
         }
         return composeView
@@ -891,41 +1024,20 @@ class KiebordService : InputMethodService() {
     override fun onFinishInput() {
         stopVoiceTypingSession()
         finishComposing()
+        sessionInitializedInOnStartInput = false
+        hardwareForceExpandSoftKeyboard = false
+        hardwareKeyProcessorInstance?.reset()
         super.onFinishInput()
     }
 
-    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
-        super.onStartInput(attribute, restarting)
-        currentEditorInfoState = attribute
-    }
-
-    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
-        super.onStartInputView(info, restarting)
-        if (!::voiceInputManager.isInitialized || !voiceInputManager.isListening) {
-            voiceSessionTracker.reset()
-        }
-        if (KiebordPreferences.isAdaptiveTheme(preferencesState.theme)) {
-            val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-            colorScheme = com.codepotro.borno.theme.ThemeRepository.getInstance(this).getColorScheme(preferencesState.theme, this, isDark = isDark)
-        }
-        syncNavigationBarAppearance()
+    private fun initializeInputSession(info: EditorInfo?, restarting: Boolean) {
         currentEditorInfoState = info
         lastDeletedBatchState = null
         val isPass = InputModeResolver.isPasswordField(info)
-        if (!isPass) {
-            clipboardManager.syncFromSystemClipboard(this)
-        } else {
-            clipboardManager.purgeExpiredClips()
-        }
         if (PredefinedLayouts.isBornoEasy(activeLayout.id) && !isPass) {
             val before = currentInputConnection?.getTextBeforeCursor(10, 0)?.toString() ?: ""
             updateBornoEasyStateFromText(before)
         }
-        window?.window?.decorView?.let { decorView ->
-            lifecycleOwner.attachToView(decorView)
-        }
-        lifecycleOwner.onStart()
-        inputSessionId++
         isSymbolsMode = false
         if (!restarting) {
             shiftState = ShiftState.UNSHIFTED
@@ -985,6 +1097,7 @@ class KiebordService : InputMethodService() {
         lastAutoSpacePunctuationTime = 0L
         selectionAnchor = null
         selectionCursor = null
+        hardwareKeyProcessorInstance?.reset()
         if (!isPass) {
             val recomposed = if (lastKnownSelStart >= 0 && lastKnownSelStart == lastKnownSelEnd) {
                 recomposeWordAtCursor(currentInputConnection, lastKnownSelStart, lastKnownSelEnd)
@@ -995,6 +1108,46 @@ class KiebordService : InputMethodService() {
         } else {
             activeSuggestions = emptyList()
         }
+    }
+
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        currentEditorInfoState = attribute
+        sessionInitializedInOnStartInput = false
+        if (::hardwareKeyboardDetector.isInitialized) {
+            isHardwareKeyboardConnected = hardwareKeyboardDetector.refresh()
+        }
+        if (isHardwareKeyboardConnected) {
+            initializeInputSession(attribute, restarting)
+            sessionInitializedInOnStartInput = true
+        }
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        if (!::voiceInputManager.isInitialized || !voiceInputManager.isListening) {
+            voiceSessionTracker.reset()
+        }
+        if (KiebordPreferences.isAdaptiveTheme(preferencesState.theme)) {
+            val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            colorScheme = com.codepotro.borno.theme.ThemeRepository.getInstance(this).getColorScheme(preferencesState.theme, this, isDark = isDark)
+        }
+        syncNavigationBarAppearance()
+        val isPass = InputModeResolver.isPasswordField(info)
+        if (!isPass) {
+            clipboardManager.syncFromSystemClipboard(this)
+        } else {
+            clipboardManager.purgeExpiredClips()
+        }
+        window?.window?.decorView?.let { decorView ->
+            lifecycleOwner.attachToView(decorView)
+        }
+        lifecycleOwner.onStart()
+        inputSessionId++
+        if (!sessionInitializedInOnStartInput) {
+            initializeInputSession(info, restarting)
+        }
+        sessionInitializedInOnStartInput = false
     }
 
     override fun onUpdateSelection(
@@ -1228,6 +1381,11 @@ class KiebordService : InputMethodService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (::hardwareKeyboardDetector.isInitialized) {
+            hardwareKeyboardDetector.stop()
+        }
+        hardwareKeyProcessorInstance?.reset()
+        hardwareKeyProcessorInstance = null
         if (::voiceInputManager.isInitialized) {
             voiceInputManager.destroy()
         }
@@ -1297,12 +1455,23 @@ class KiebordService : InputMethodService() {
                 }
             }
         }
+        if (event != null && event.deviceId != KeyCharacterMap.VIRTUAL_KEYBOARD) {
+            if (getOrCreateHardwareKeyProcessor().onKeyDown(keyCode, event)) {
+                return true
+            }
+        }
         return super.onKeyDown(keyCode, event)
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         if (isInputViewShown && preferencesState.volumeKeyGesturesEnabled) {
             if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+                return true
+            }
+        }
+        val hwProcessor = hardwareKeyProcessorInstance
+        if (hwProcessor != null && event != null && event.deviceId != KeyCharacterMap.VIRTUAL_KEYBOARD) {
+            if (hwProcessor.onKeyUp(keyCode, event)) {
                 return true
             }
         }
