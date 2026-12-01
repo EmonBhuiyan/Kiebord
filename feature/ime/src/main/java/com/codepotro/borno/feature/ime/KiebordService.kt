@@ -828,6 +828,7 @@ class KiebordService : InputMethodService() {
                     showGestureTrail = preferencesState.showGestureTrail,
                     longPressDelayMs = preferencesState.longPressDelayMs.toLong(),
                     longPressPrimaryShortcutsEnabled = preferencesState.longPressPrimaryShortcutsEnabled,
+                    longPressPrimaryShortcutsSecondary = preferencesState.longPressPrimaryShortcutsSecondary,
                     cursorTrackpadEnabled = preferencesState.cursorTrackpadEnabled,
                     heightScalePortrait = preferencesState.keyboardHeightScale,
                     heightScaleLandscape = preferencesState.keyboardHeightScaleLandscape,

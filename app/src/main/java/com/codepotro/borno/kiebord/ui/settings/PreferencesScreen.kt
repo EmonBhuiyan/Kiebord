@@ -50,6 +50,7 @@ fun PreferencesScreen(
     onUpdateSoundVolume: (Int) -> Unit = {},
     onUpdateLongPressDelay: (Int) -> Unit,
     onUpdateLongPressPrimaryShortcuts: (Boolean) -> Unit = {},
+    onUpdateLongPressPrimaryShortcutsSecondary: (Boolean) -> Unit = {},
     onUpdateShowNumberRow: (Boolean) -> Unit,
     onUpdateShowKeyPopups: (Boolean) -> Unit,
     onUpdateShowSecondaryKeys: (Boolean) -> Unit = {},
@@ -292,9 +293,23 @@ fun PreferencesScreen(
                 title = "Long-Press Primary Shortcuts",
                 subtitle = "Show Select All, Cut, Copy, and Paste in key long-press menus",
                 checked = preferences.longPressPrimaryShortcutsEnabled,
-                position = GroupPosition.BOTTOM,
+                position = if (preferences.longPressPrimaryShortcutsEnabled) GroupPosition.MIDDLE else GroupPosition.BOTTOM,
                 onCheckedChange = onUpdateLongPressPrimaryShortcuts
             )
+
+            AnimatedVisibility(
+                visible = preferences.longPressPrimaryShortcutsEnabled,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                SettingsToggleItem(
+                    title = "Make Shortcuts Secondary",
+                    subtitle = "Slide to select Cut, Copy, Paste, and Select All instead of triggering by default",
+                    checked = preferences.longPressPrimaryShortcutsSecondary,
+                    position = GroupPosition.BOTTOM,
+                    onCheckedChange = onUpdateLongPressPrimaryShortcutsSecondary
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))

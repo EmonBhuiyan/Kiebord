@@ -624,6 +624,9 @@ fun KiebordSettingsApp(
                             onUpdateLongPressPrimaryShortcuts = { enabled ->
                                 scope.launch { preferencesRepo.updateLongPressPrimaryShortcutsEnabled(enabled) }
                             },
+                            onUpdateLongPressPrimaryShortcutsSecondary = { secondary ->
+                                scope.launch { preferencesRepo.updateLongPressPrimaryShortcutsSecondary(secondary) }
+                            },
                             onUpdateShowNumberRow = { enabled ->
                                 scope.launch { preferencesRepo.updateShowNumberRow(enabled) }
                             },

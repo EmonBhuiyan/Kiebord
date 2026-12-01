@@ -56,6 +56,7 @@ class KiebordPreferencesRepository private constructor(private val context: Cont
         val SOUND_VOLUME = intPreferencesKey("pref_sound_volume")
         val LONG_PRESS_DELAY_MS = intPreferencesKey("pref_long_press_delay_ms")
         val LONG_PRESS_PRIMARY_SHORTCUTS_ENABLED = booleanPreferencesKey("pref_long_press_primary_shortcuts_enabled")
+        val LONG_PRESS_PRIMARY_SHORTCUTS_SECONDARY = booleanPreferencesKey("pref_long_press_primary_shortcuts_secondary")
         val CURSOR_TRACKPAD_ENABLED = booleanPreferencesKey("pref_cursor_trackpad_enabled")
         val SPACEBAR_SWIPE_MODE = stringPreferencesKey("pref_spacebar_swipe_mode")
         val ONE_HANDED_MODE = stringPreferencesKey("pref_one_handed_mode")
@@ -142,6 +143,7 @@ class KiebordPreferencesRepository private constructor(private val context: Cont
                 soundVolume = prefs[PreferencesKeys.SOUND_VOLUME] ?: 100,
                 longPressDelayMs = prefs[PreferencesKeys.LONG_PRESS_DELAY_MS] ?: 300,
                 longPressPrimaryShortcutsEnabled = prefs[PreferencesKeys.LONG_PRESS_PRIMARY_SHORTCUTS_ENABLED] ?: true,
+                longPressPrimaryShortcutsSecondary = prefs[PreferencesKeys.LONG_PRESS_PRIMARY_SHORTCUTS_SECONDARY] ?: false,
                 cursorTrackpadEnabled = prefs[PreferencesKeys.CURSOR_TRACKPAD_ENABLED] ?: true,
                 spacebarSwipeMode = prefs[PreferencesKeys.SPACEBAR_SWIPE_MODE] ?: KiebordPreferences.SPACEBAR_MODE_SWIPE_LAYOUT_HOLD_CURSOR,
                 oneHandedMode = prefs[PreferencesKeys.ONE_HANDED_MODE] ?: KiebordPreferences.ONE_HANDED_OFF,
@@ -346,6 +348,10 @@ class KiebordPreferencesRepository private constructor(private val context: Cont
 
     suspend fun updateLongPressPrimaryShortcutsEnabled(enabled: Boolean) {
         context.kiebordDataStore.edit { it[PreferencesKeys.LONG_PRESS_PRIMARY_SHORTCUTS_ENABLED] = enabled }
+    }
+
+    suspend fun updateLongPressPrimaryShortcutsSecondary(secondary: Boolean) {
+        context.kiebordDataStore.edit { it[PreferencesKeys.LONG_PRESS_PRIMARY_SHORTCUTS_SECONDARY] = secondary }
     }
 
     suspend fun updateCursorTrackpadEnabled(enabled: Boolean) {

@@ -114,5 +114,47 @@ class KeyDefTest {
             enterKey.moreKeys(ShiftState.UNSHIFTED, includePrimaryShortcuts = false)
         )
     }
+
+    @Test
+    fun moreKeys_demotesPrimaryShortcutsWhenSecondaryEnabled() {
+        val zKey = KeyDef(
+            label = "z",
+            shiftedLabel = "Z",
+            moreKeys = listOf("ACTION_SELECT_ALL", "*")
+        )
+        assertEquals(
+            listOf("*", "ACTION_SELECT_ALL"),
+            zKey.moreKeys(ShiftState.UNSHIFTED, includePrimaryShortcuts = true, primaryShortcutsSecondary = true)
+        )
+        assertEquals(
+            listOf("*"),
+            zKey.moreKeys(ShiftState.UNSHIFTED, includePrimaryShortcuts = false, primaryShortcutsSecondary = true)
+        )
+
+        val cKey = KeyDef(
+            label = "c",
+            shiftedLabel = "C",
+            moreKeys = listOf("ACTION_COPY", "'", "ç"),
+            shiftedMoreKeys = listOf("ACTION_COPY")
+        )
+        assertEquals(
+            listOf("'", "ç", "ACTION_COPY"),
+            cKey.moreKeys(ShiftState.UNSHIFTED, includePrimaryShortcuts = true, primaryShortcutsSecondary = true)
+        )
+        // Shortcut-only key stays unchanged when shortcuts are enabled
+        assertEquals(
+            listOf("ACTION_COPY"),
+            cKey.moreKeys(ShiftState.ONE_SHOT, includePrimaryShortcuts = true, primaryShortcutsSecondary = true)
+        )
+
+        val commaKey = KeyDef(
+            label = ",",
+            moreKeys = listOf("ACTION_SETTINGS", "ACTION_ONE_HANDED")
+        )
+        assertEquals(
+            listOf("ACTION_SETTINGS", "ACTION_ONE_HANDED"),
+            commaKey.moreKeys(ShiftState.UNSHIFTED, includePrimaryShortcuts = true, primaryShortcutsSecondary = true)
+        )
+    }
 }
 

@@ -230,6 +230,7 @@ fun KeyboardRootView(
     showGestureTrail: Boolean = true,
     longPressDelayMs: Long = 300L,
     longPressPrimaryShortcutsEnabled: Boolean = true,
+    longPressPrimaryShortcutsSecondary: Boolean = false,
     cursorTrackpadEnabled: Boolean = true,
     inputSessionId: Int = 0,
     actionKeyVisual: ActionKeyVisual = ActionKeyVisual.DefaultEnter,
@@ -1762,11 +1763,11 @@ fun KeyboardRootView(
 
                     val openMoreKeysForAnchor: (KeyDef, Rect) -> Unit = openMoreKeys@{ keyDef, keyRect ->
                         val rawItems = if (keyDef.isEnterKey()) keyDef.resolveActionMoreKeys(keyDef.moreKeys) else keyDef.moreKeys
-                        val effectiveItems = if (longPressPrimaryShortcutsEnabled) {
-                            rawItems
-                        } else {
-                            rawItems.filterNot { KeyDef.isPrimaryShortcutToken(it) }
-                        }
+                        val effectiveItems = KeyDef.applyPrimaryShortcutPreference(
+                            items = rawItems,
+                            includePrimaryShortcuts = longPressPrimaryShortcutsEnabled,
+                            primaryShortcutsSecondary = longPressPrimaryShortcutsSecondary
+                        )
                         if (effectiveItems.isEmpty()) return@openMoreKeys
                         val dims = MoreKeysLayoutHelper.calculateDimensions(
                             density = density.density,
@@ -2068,6 +2069,7 @@ fun KeyboardRootView(
                                 gestureTypingEnabled = isEffectiveGestureTypingEnabled,
                                 longPressDelayMs = longPressDelayMs,
                                 longPressPrimaryShortcutsEnabled = longPressPrimaryShortcutsEnabled,
+                                longPressPrimaryShortcutsSecondary = longPressPrimaryShortcutsSecondary,
                                 modifier = Modifier
                                     .weight(effectiveKey.widthWeight)
                                     .fillMaxHeight(),

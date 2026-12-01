@@ -121,17 +121,21 @@ data class KeyDef(
         return result
     }
 
-    fun moreKeys(shiftState: ShiftState, includePrimaryShortcuts: Boolean = true): List<String> {
+    fun moreKeys(
+        shiftState: ShiftState,
+        includePrimaryShortcuts: Boolean = true,
+        primaryShortcutsSecondary: Boolean = false
+    ): List<String> {
         val base = when (shiftState) {
             ShiftState.UNSHIFTED -> moreKeys
             ShiftState.ONE_SHOT, ShiftState.CAPS_LOCK -> shiftedMoreKeys ?: moreKeys
         }
         val resolved = if (isEnterKey()) resolveActionMoreKeys(base) else base
-        return if (includePrimaryShortcuts) {
-            resolved
-        } else {
-            resolved.filterNot { isPrimaryShortcutToken(it) }
-        }
+        return applyPrimaryShortcutPreference(
+            items = resolved,
+            includePrimaryShortcuts = includePrimaryShortcuts,
+            primaryShortcutsSecondary = primaryShortcutsSecondary
+        )
     }
 
     fun flickUp(shiftState: ShiftState): String? {
@@ -153,6 +157,25 @@ data class KeyDef(
         )
 
         fun isPrimaryShortcutToken(token: String): Boolean = token in PRIMARY_SHORTCUT_TOKENS
+
+        fun applyPrimaryShortcutPreference(
+            items: List<String>,
+            includePrimaryShortcuts: Boolean = true,
+            primaryShortcutsSecondary: Boolean = false
+        ): List<String> {
+            if (!includePrimaryShortcuts) {
+                return items.filterNot { isPrimaryShortcutToken(it) }
+            }
+            if (!primaryShortcutsSecondary) {
+                return items
+            }
+            val (shortcuts, others) = items.partition { isPrimaryShortcutToken(it) }
+            return if (shortcuts.isEmpty() || others.isEmpty()) {
+                items
+            } else {
+                others + shortcuts
+            }
+        }
     }
 }
 

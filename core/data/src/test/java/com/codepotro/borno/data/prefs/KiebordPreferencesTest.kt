@@ -121,6 +121,15 @@ class KiebordPreferencesTest {
     }
 
     @Test
+    fun testLongPressPrimaryShortcutsSecondaryDefaultAndMutation() {
+        val prefs = KiebordPreferences()
+        assertEquals(false, prefs.longPressPrimaryShortcutsSecondary)
+
+        val secondaryPrefs = prefs.copy(longPressPrimaryShortcutsSecondary = true)
+        assertEquals(true, secondaryPrefs.longPressPrimaryShortcutsSecondary)
+    }
+
+    @Test
     fun testSpacebarSwipeModeDefaultsAndMutation() {
         val prefs = KiebordPreferences()
         assertEquals(KiebordPreferences.SPACEBAR_MODE_SWIPE_LAYOUT_HOLD_CURSOR, prefs.spacebarSwipeMode)
