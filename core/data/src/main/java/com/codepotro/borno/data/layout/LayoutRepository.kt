@@ -54,6 +54,15 @@ class LayoutRepository private constructor(private val context: Context) {
 
     fun invalidateCache() {
         cachedAvailableLayouts = null
+        val predefinedById = PredefinedLayouts.allPredefined.associateBy { it.id }
+        for (key in cache.keys) {
+            if (key !in predefinedById) {
+                cache.remove(key)
+            }
+        }
+        for ((id, layout) in predefinedById) {
+            cache[id] = layout
+        }
     }
 
     fun preload() {

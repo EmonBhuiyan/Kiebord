@@ -931,12 +931,22 @@ class KiebordService : InputMethodService() {
             shiftState = ShiftState.UNSHIFTED
             lastShiftTapTime = 0L
         }
+        val availableMeta = layoutRepo.getAvailableLayouts().map { it.id }.toSet()
+        val enabledIds = preferencesState.enabledLayoutIds.toList().filter { id ->
+            id in availableMeta || id == KiebordPreferences.LAYOUT_AR_ARABIC
+        }.ifEmpty { listOf(KiebordPreferences.LAYOUT_EN_QWERTY) }
         val cachedLayoutId = try {
             getSharedPreferences("kiebord_runtime", Context.MODE_PRIVATE)
                 .getString("last_active_layout_id", null)
         } catch (_: Exception) { null }
-        if (cachedLayoutId != null && cachedLayoutId != primaryAlphaLayout.id) {
-            primaryAlphaLayout = layoutRepo.getLayout(cachedLayoutId)
+        val resolvedLayoutId = when {
+            cachedLayoutId != null && cachedLayoutId in enabledIds -> cachedLayoutId
+            primaryAlphaLayout.id in enabledIds -> primaryAlphaLayout.id
+            preferencesState.primaryLayoutId in enabledIds -> preferencesState.primaryLayoutId
+            else -> enabledIds.first()
+        }
+        if (resolvedLayoutId != primaryAlphaLayout.id) {
+            primaryAlphaLayout = layoutRepo.getLayout(resolvedLayoutId)
         }
         ensureLayoutProcessorInitialized(primaryAlphaLayout)
         val inputType = info?.inputType ?: 0

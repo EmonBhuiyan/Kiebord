@@ -1,4 +1,4 @@
-﻿package com.codepotro.borno.kiebord.ui.settings
+package com.codepotro.borno.kiebord.ui.settings
 
 import android.net.Uri
 import android.widget.Toast
@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.codepotro.borno.data.langpack.LanguagePackMetadata
 import com.codepotro.borno.data.langpack.LanguagePackRepository
 import com.codepotro.borno.data.langpack.PackCatalogEntry
+import com.codepotro.borno.data.prefs.KiebordPreferencesRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -166,6 +167,10 @@ fun LanguageExtensionsScreen(
                                 repository.uninstallPack(toDelete.id)
                             }
                             if (deleted) {
+                                if (toDelete.layouts.isNotEmpty()) {
+                                    KiebordPreferencesRepository.getInstance(context)
+                                        .removeLayoutsFromEnabled(toDelete.layouts)
+                                }
                                 Toast.makeText(context, "${toDelete.displayName} removed", Toast.LENGTH_SHORT).show()
                                 refreshTrigger++
                             }

@@ -472,6 +472,51 @@ class KiebordPreferencesRepository private constructor(private val context: Cont
         }
     }
 
+    suspend fun removeLayoutsFromEnabled(layoutIds: Collection<String>) {
+        if (layoutIds.isEmpty()) return
+        val toRemove = layoutIds.toSet()
+        context.kiebordDataStore.edit { prefs ->
+            val currentEnabled = (prefs[PreferencesKeys.ENABLED_LAYOUT_IDS] ?: linkedSetOf(
+                KiebordPreferences.LAYOUT_EN_QWERTY,
+                KiebordPreferences.LAYOUT_BN_BORNO,
+                KiebordPreferences.LAYOUT_BN_NATIONAL
+            )).toMutableSet()
+
+            val changed = currentEnabled.removeAll(toRemove)
+            if (currentEnabled.isEmpty()) {
+                currentEnabled.add(KiebordPreferences.LAYOUT_EN_QWERTY)
+            }
+
+            val existingOrder = prefs[PreferencesKeys.ENABLED_LAYOUT_ORDER]
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() && it in currentEnabled && it !in toRemove }
+                ?.toMutableList()
+                ?: mutableListOf()
+            for (id in currentEnabled) {
+                if (id !in existingOrder) existingOrder.add(id)
+            }
+
+            val currentPrimary = prefs[PreferencesKeys.PRIMARY_LAYOUT_ID]
+            val primaryChanged = currentPrimary != null && currentPrimary !in currentEnabled
+            if (changed || primaryChanged) {
+                prefs[PreferencesKeys.ENABLED_LAYOUT_IDS] = currentEnabled
+                prefs[PreferencesKeys.ENABLED_LAYOUT_ORDER] = existingOrder.joinToString(",")
+                if (primaryChanged) {
+                    prefs[PreferencesKeys.PRIMARY_LAYOUT_ID] =
+                        existingOrder.firstOrNull() ?: currentEnabled.first()
+                }
+            }
+        }
+        try {
+            val runtimePrefs = context.getSharedPreferences("kiebord_runtime", Context.MODE_PRIVATE)
+            val lastActive = runtimePrefs.getString("last_active_layout_id", null)
+            if (lastActive != null && lastActive in toRemove) {
+                runtimePrefs.edit().remove("last_active_layout_id").apply()
+            }
+        } catch (_: Exception) {}
+    }
+
     // Suggestions & Corrections mutators
     suspend fun updateSuggestionsEnabled(enabled: Boolean) {
         context.kiebordDataStore.edit { it[PreferencesKeys.SUGGESTIONS_ENABLED] = enabled }

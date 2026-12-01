@@ -44,8 +44,57 @@ class LanguagePackRepository internal constructor(
     val customRulesDir: File
         get() = File(filesDirProvider(), "rules").apply { if (!exists()) mkdirs() }
 
+    private val uninstalledPacksFile: File
+        get() = File(langpacksDir, UNINSTALLED_PACKS_FILE)
+
     init {
         reloadInstalledCache()
+    }
+
+    private fun readUninstalledPackIds(): MutableSet<String> {
+        val file = uninstalledPacksFile
+        if (!file.exists()) return linkedSetOf()
+        return runCatching {
+            file.readLines(Charsets.UTF_8)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+        }.getOrDefault(linkedSetOf())
+    }
+
+    private fun writeUninstalledPackIds(ids: Set<String>) {
+        val file = uninstalledPacksFile
+        runCatching {
+            if (ids.isEmpty()) {
+                if (file.exists()) file.delete()
+            } else {
+                file.parentFile?.mkdirs()
+                file.writeText(ids.sorted().joinToString("\n"), Charsets.UTF_8)
+            }
+        }
+    }
+
+    @Synchronized
+    fun isPackUninstalled(packId: String): Boolean {
+        return packId in readUninstalledPackIds()
+    }
+
+    @Synchronized
+    private fun markPackUninstalled(packId: String) {
+        if (packId.isBlank()) return
+        val ids = readUninstalledPackIds()
+        if (ids.add(packId)) {
+            writeUninstalledPackIds(ids)
+        }
+    }
+
+    @Synchronized
+    private fun clearPackUninstalled(packId: String) {
+        if (packId.isBlank()) return
+        val ids = readUninstalledPackIds()
+        if (ids.remove(packId)) {
+            writeUninstalledPackIds(ids)
+        }
     }
 
     @Synchronized
@@ -130,6 +179,7 @@ class LanguagePackRepository internal constructor(
         return charFoldingCache[base]
     }
 
+    @Synchronized
     fun installPack(inputStream: InputStream): Result<LanguagePackMetadata> {
         return runCatching {
             val tempDir = File(langpacksDir, ".tmp_install_${UUID.randomUUID()}").apply { mkdirs() }
@@ -171,6 +221,7 @@ class LanguagePackRepository internal constructor(
                     }
                 }
 
+                clearPackUninstalled(meta.id)
                 reloadInstalledCache()
                 onInvalidateLayouts()
 
@@ -184,9 +235,11 @@ class LanguagePackRepository internal constructor(
         }
     }
 
+    @Synchronized
     fun uninstallPack(packId: String): Boolean {
         val pack = metadataCache[packId] ?: metadataCache.values.firstOrNull { it.id == packId }
-        val targetPackDir = File(langpacksDir, packId)
+        val resolvedPackId = pack?.id ?: packId
+        val targetPackDir = File(langpacksDir, resolvedPackId)
 
         if (pack != null) {
             for (layoutName in pack.layouts) {
@@ -195,20 +248,32 @@ class LanguagePackRepository internal constructor(
                     layoutFile.delete()
                 }
             }
+        }
 
-            val targetRulesDir = File(targetPackDir, "rules")
-            if (targetRulesDir.exists()) {
-                val ruleFiles = targetRulesDir.listFiles() ?: emptyArray()
-                for (ruleFile in ruleFiles) {
-                    val destRule = File(customRulesDir, ruleFile.name)
-                    if (destRule.exists()) {
-                        destRule.delete()
-                    }
+        val targetLayoutsDir = File(targetPackDir, "layouts")
+        if (targetLayoutsDir.exists() && targetLayoutsDir.isDirectory) {
+            val layoutFiles = targetLayoutsDir.listFiles { f -> f.extension == "json" } ?: emptyArray()
+            for (layoutFile in layoutFiles) {
+                val destLayout = File(customLayoutsDir, layoutFile.name)
+                if (destLayout.exists()) {
+                    destLayout.delete()
+                }
+            }
+        }
+
+        val targetRulesDir = File(targetPackDir, "rules")
+        if (targetRulesDir.exists() && targetRulesDir.isDirectory) {
+            val ruleFiles = targetRulesDir.listFiles() ?: emptyArray()
+            for (ruleFile in ruleFiles) {
+                val destRule = File(customRulesDir, ruleFile.name)
+                if (destRule.exists()) {
+                    destRule.delete()
                 }
             }
         }
 
         val deleted = if (targetPackDir.exists()) targetPackDir.deleteRecursively() else false
+        markPackUninstalled(resolvedPackId)
 
         reloadInstalledCache()
         onInvalidateLayouts()
@@ -287,6 +352,25 @@ class LanguagePackRepository internal constructor(
         }
     }
 
+    @Synchronized
+    internal fun installBundledPackIfNeeded(
+        packId: String,
+        version: Int,
+        openStream: () -> InputStream
+    ): Boolean {
+        if (isPackUninstalled(packId)) {
+            return false
+        }
+        val installed = metadataCache[packId]
+        if (installed == null || installed.version < version) {
+            return openStream().use { stream ->
+                installPack(stream).isSuccess
+            }
+        }
+        return false
+    }
+
+    @Synchronized
     fun installBundledExtensionsIfNeeded(context: Context) {
         try {
             val extensionFiles = context.assets.list("extensions") ?: emptyArray()
@@ -315,11 +399,8 @@ class LanguagePackRepository internal constructor(
                     }
 
                     if (packId != null) {
-                        val installed = metadataCache[packId]
-                        if (installed == null || installed.version < version) {
-                            context.assets.open(assetPath).use { stream ->
-                                installPack(stream)
-                            }
+                        installBundledPackIfNeeded(packId, version) {
+                            context.assets.open(assetPath)
                         }
                     }
                 } catch (_: Exception) {}
@@ -353,6 +434,8 @@ class LanguagePackRepository internal constructor(
     }
 
     companion object {
+        private const val UNINSTALLED_PACKS_FILE = ".uninstalled_packs"
+
         const val DEFAULT_CATALOG_URL =
             "https://raw.githubusercontent.com/JayedAhsan/Kiebord/main/language-packs/index.json"
 
