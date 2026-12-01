@@ -1210,7 +1210,8 @@ fun KeyboardRootView(
             TextEditPanelView(
                 onTextAction = { action, isSelecting -> onTextAction(action, isSelecting) },
                 onClose = { isTextEditOpen = false },
-                height = toolbarHeight + keyboardContentHeight
+                height = toolbarHeight + keyboardContentHeight,
+                modifier = Modifier.padding(start = topBarStartInset, end = topBarEndInset)
             )
         } else if (isClipboardOpen) {
             ClipboardPanelView(
@@ -1229,6 +1230,7 @@ fun KeyboardRootView(
                 },
                 onClose = { isClipboardOpen = false },
                 height = toolbarHeight + keyboardContentHeight,
+                modifier = Modifier.padding(start = topBarStartInset, end = topBarEndInset),
                 onSyncRequest = { clipboardManager?.syncFromSystemClipboard(context) }
             )
         } else if (isEmojiOpen) {
