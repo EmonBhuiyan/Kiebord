@@ -42,15 +42,15 @@
   },
   {
     "id": "inscript",
-    "name": "Bangla InScript (AOSP)",
+    "name": "Bangla InScript Layouts",
     "language": "bn",
-    "version": 1,
-    "author": "Android Open Source Project (AOSP)",
-    "description": "AOSP Bengali InScript fixed keyboard layout (bn-IN)",
+    "version": 2,
+    "author": "Codepotro",
+    "description": "Bangla InScript fixed keyboard layouts (Borno shifted & AOSP)",
     "downloadUrl": "https://raw.githubusercontent.com/JayedAhsan/Kiebord/main/language-packs/releases/inscript.bornolang",
-    "sha256": "3186a5ff262484c09370357fbb06e724df517e7eafe52326cc1a1ba9a9489c30",
-    "sizeBytes": 2482,
+    "sha256": "3ef65ffba36036704821d39e6fce423084ebc9284b549de6b574adf3fed6d914",
+    "sizeBytes": 4507,
     "hasDictionary": false,
-    "credit": "Based on the Bengali InScript layout from AOSP LatinIME (https://android.googlesource.com/platform/packages/inputmethods/LatinIME)"
+    "credit": "Based on InScript mobile layout"
   }
 ]

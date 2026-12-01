@@ -1,14 +1,15 @@
 {
   "id": "inscript",
-  "version": 1,
+  "version": 2,
   "language": "bn",
-  "locale": "bn-IN",
-  "displayName": "Bangla InScript (AOSP)",
-  "author": "Android Open Source Project (AOSP)",
-  "credit": "Based on the Bengali InScript layout from AOSP LatinIME (https://android.googlesource.com/platform/packages/inputmethods/LatinIME)",
+  "locale": "bn-BD",
+  "displayName": "Bangla InScript Layouts",
+  "author": "Codepotro",
+  "credit": "Based on InScript mobile layout",
   "license": "Apache-2.0",
-  "description": "AOSP Bengali InScript fixed keyboard layout (bn-IN)",
+  "description": "Bangla InScript fixed keyboard layouts (Borno shifted & AOSP)",
   "layouts": [
+    "bn_inscript_borno",
     "bn_inscript"
   ]
 }
